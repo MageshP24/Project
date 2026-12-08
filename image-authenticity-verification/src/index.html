@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image Authenticator</title>
+<style>
+:root{color-scheme:light;font:16px/1.55 "DM Sans",system-ui,sans-serif;color:#192f2c;background:#f5f5ee}
+*{box-sizing:border-box}
+body{margin:0}
+header,main{width:min(980px,92%);margin:auto}
+header{display:flex;align-items:center;gap:.7rem;padding:24px 0;border-bottom:1px solid #cad3c8;font-weight:700}
+.mark{width:26px;height:26px;border:6px double #166457;border-radius:50%}
+main{padding:clamp(30px,6vw,76px) 0}
+h1,h2,p,figure{margin:0}
+h1{font:normal clamp(40px,7vw,76px)/1.1 Georgia,serif;letter-spacing:-.055em;margin-bottom:12px}
+.intro,.hint{color:#536560}
+.grid{margin-top:32px;display:grid;grid-template-columns:1.1fr 1fr;gap:20px}
+section{background:#fff;border:1px solid #d2dbd3;border-radius:18px;padding:clamp(18px,3vw,32px);min-width:0}
+h2{font-size:18px;margin-bottom:18px}
+figure{height:220px;display:grid;place-items:center;background:#edf2ea;border:1px dashed #a6b9ab;border-radius:10px;overflow:hidden;color:#50655a}
+img{width:100%;height:100%;object-fit:contain;min-height:0}
+input{display:block;max-width:100%;margin:16px 0;color:#425951}
+input::file-selector-button{border:1px solid #a8b8ac;background:white;border-radius:6px;padding:8px 12px;margin-right:8px;cursor:pointer}
+button{width:100%;background:#195d50;color:white;border:0;border-radius:8px;padding:13px;font:inherit;font-weight:650;cursor:pointer}
+button:disabled{background:#566d65;cursor:default}
+:focus-visible{outline:3px solid #126bc0;outline-offset:3px}
+#verdict{font:normal clamp(30px,4.5vw,50px)/1.15 Georgia,serif;margin:26px 0 10px}
+.score{display:flex;justify-content:space-between;gap:10px;margin-top:18px}
+progress{display:block;width:100%;height:10px;appearance:none;border:0;background:#e7ece5;border-radius:8px;overflow:hidden}
+progress::-webkit-progress-bar{background:#e7ece5}
+progress::-webkit-progress-value{background:#25715e}
+progress::-moz-progress-bar{background:#25715e}
+#summary{margin-top:16px}
+[hidden]{display:none!important}
+@media(max-width:680px){.grid{grid-template-columns:1fr}figure{height:185px}}
+</style>
+</head>
+<body>
+<header><span class="mark" aria-hidden="true"></span>Image Authenticator</header>
+<main>
+<h1>Analyze an image</h1>
+<p class="intro">Upload an image to see whether the detector classifies it as AI-generated or real.</p>
+<div class="grid">
+<section><h2>Image preview</h2>
+<form id="form">
+<figure><span id="placeholder">Choose an image to preview it</span><img id="preview" alt="Selected image preview" hidden></figure>
+<input type="file" id="file" aria-label="Choose an image" accept="image/*" required>
+<button id="submit" disabled>Analyze image</button>
+</form></section>
+<section aria-labelledby="result-heading"><h2 id="result-heading">Detection result</h2>
+<div role="status" aria-live="polite" aria-atomic="true">
+<p id="verdict">Awaiting image</p><p class="hint" id="summary">Your prediction will appear here.</p>
+<div id="scores" hidden>
+<div class="score"><label for="ai">AI-generated</label><strong id="aiValue"></strong></div><progress id="ai" max="100"></progress>
+<div class="score"><label for="real">Real</label><strong id="realValue"></strong></div><progress id="real" max="100"></progress>
+</div></div></section>
+</div></main>
+<script>
+const byId = id => document.getElementById(id);
+const file = byId('file');
+const button = byId('submit');
+const preview = byId('preview');
+let previewUrl;
+function status(title, detail) {
+  byId('verdict').textContent = title;
+  byId('summary').textContent = detail;
+  byId('scores').hidden = true;
+}
+file.addEventListener('change', () => {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  const image = file.files[0];
+  preview.hidden = !image;
+  byId('placeholder').hidden = Boolean(image);
+  button.disabled = !image;
+  if (image) {
+    previewUrl = URL.createObjectURL(image);
+    preview.src = previewUrl;
+  } else { preview.removeAttribute('src'); }
+  status(image ? 'Ready to analyze' : 'Awaiting image', image ? 'Select Analyze image to run the detector.' : 'Your prediction will appear here.');
+});
+byId('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!file.files[0] || button.disabled) return;
+  const body = new FormData();
+  body.append('file', file.files[0]);
+  button.disabled = true;
+  file.disabled = true;
+  button.textContent = 'Analyzing…';
+  status('Analyzing image…', 'The detector is calculating the two class scores.');
+  try {
+    const response = await fetch('/predict', {method:'POST', body});
+    if (!response.ok) throw new Error(response.status === 400 ? 'Please choose a valid image and try again.' : 'Check that the detector is running and try again.');
+    const {label, confidence} = await response.json();
+    if (!['Fake','Real'].includes(label) || !Number.isFinite(confidence) || confidence < 50 || confidence > 100) throw new Error('The detector returned an unexpected result.');
+    const ai = label === 'Fake' ? confidence : 100 - confidence;
+    status(label === 'Fake' ? 'AI-generated' : 'Real', 'Model confidence: ' + confidence.toFixed(2) + '%');
+    for (const [id, value] of [['ai',ai],['real',100-ai]]) {
+      byId(id).value = value;
+      byId(id+'Value').textContent = value.toFixed(2)+'%';
+    }
+    byId('scores').hidden = false;
+  } catch (error) {
+    status('Analysis unavailable', error instanceof TypeError ? 'Could not reach the detector. Check that the server is running.' : error.message);
+  } finally {
+    button.disabled = false;
+    file.disabled = false;
+    button.textContent = 'Analyze image';
+  }
+});
+</script>
+</body></html>

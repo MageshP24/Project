@@ -1,0 +1,13 @@
+Semantic Inertia–Based Evaluation Results
+----------------------------------------
+Total Real Images Used     : 19566
+Total Synthetic Images Used: 16723
+
+Classifier : SVM (RBF kernel)
+Features   : Mean Drift, Variance Drift, Max Drift, Frequency Instability
+
+Accuracy  : 0.6567
+Precision : 0.6633
+Recall    : 0.7375
+F1-Score  : 0.6985
+ROC-AUC   : 0.6940

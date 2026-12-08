@@ -1,0 +1,4 @@
+Model,Accuracy,Precision,Recall,F1-Score,Timestamp
+Ensemble (effnet_b3 + vit_b16),0.9793,0.9793,0.9793,0.9793,2025-10-11 19:19:36
+Ensemble (effnet_b3 + vit_b16),0.978,0.978,0.978,0.978,2025-10-29 19:49:15
+Ensemble (effnet_b3 + vit_b16),0.9793,0.9793,0.9793,0.9793,2025-10-29 22:12:38
